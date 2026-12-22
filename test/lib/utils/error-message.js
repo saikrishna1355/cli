@@ -44,6 +44,31 @@ const loadMockNpm = async (t, { errorMocks, ...opts } = {}) => {
   }
 }
 
+t.test('verbose registry errors identify a requesting dependency', async t => {
+  const { getError } = require('../../../lib/utils/error-message.js')
+  const cause = new Error('original')
+  const format = requiredBy => getError(Object.assign(new Error('Forbidden'), {
+    code: 'E403',
+    statusCode: 403,
+    requiredBy,
+    cause,
+  }), {})
+  const baseline = format()
+  for (const location of ['node_modules/b', 'node_modules/a/node_modules/@scope/b']) {
+    const result = format(location)
+    t.same(result.verbose.at(-1), ['requiredBy', location])
+    t.equal(result.code, 'E403')
+    t.equal(result.exitCode, 1)
+    t.equal(result.err.cause, cause)
+    t.same(result.summary, baseline.summary)
+    t.same(result.detail, baseline.detail)
+    t.same(result.json, baseline.json)
+  }
+  for (const value of [null, '.', {}, 'https://user:secret@example.org', 'node_modules/b\nsecret']) {
+    t.notOk(format(value).verbose.some(([key]) => key === 'requiredBy'))
+  }
+})
+
 t.test('just simple messages', async t => {
   const { errorMessage } = await loadMockNpm(t, {
     prefixDir: { 'package-lock.json': '{}' },
